@@ -917,7 +917,7 @@ func NewApplicationSetCommand(clientOpts *argocdclient.ClientOptions) *cobra.Com
 			}
 
 			setParameterOverrides(app, appOpts.Parameters, sourcePosition)
-			if cmdutil.IsSyncPolicyOnlyChange(c.Flags()) {
+			if cmdutil.IsSyncPolicyOnlyChange(c) {
 				_, err = appIf.SetSyncPolicy(ctx, &application.ApplicationSetSyncPolicyRequest{
 					Name:         &app.Name,
 					SyncPolicy:   app.Spec.SyncPolicy,

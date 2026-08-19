@@ -317,14 +317,24 @@ var syncPolicyFlags = map[string]bool{
 	"allow-empty":      true,
 }
 
-// IsSyncPolicyOnlyChange returns true if all changed flags are sync-policy related.
-func IsSyncPolicyOnlyChange(flags *pflag.FlagSet) bool {
-	if flags == nil {
+// IsSyncPolicyOnlyChange returns true if every app-option flag set on the
+// command is sync-policy related. Flags inherited from parent commands (the
+// connection flags: --grpc-web, --server, --insecure, ...) are not app options
+// and are ignored; counting them made `app set --grpc-web --sync-policy ...`
+// fall back to UpdateSpec, which needs the broader `update` RBAC action instead
+// of `setsyncpolicy`. cmd.Flags() is visited directly because the derived sets
+// (LocalNonPersistentFlags etc.) are rebuilt copies without Changed state.
+func IsSyncPolicyOnlyChange(cmd *cobra.Command) bool {
+	if cmd == nil {
 		return false
 	}
+	inherited := cmd.InheritedFlags()
 	hasSyncPolicyFlag := false
 	allSyncPolicy := true
-	flags.Visit(func(f *pflag.Flag) {
+	cmd.Flags().Visit(func(f *pflag.Flag) {
+		if inherited.Lookup(f.Name) != nil {
+			return
+		}
 		if syncPolicyFlags[f.Name] {
 			hasSyncPolicyFlag = true
 		} else {

@@ -627,3 +627,46 @@ func TestFilterResources(t *testing.T) {
 		assert.Nil(t, filteredResources)
 	})
 }
+
+func Test_IsSyncPolicyOnlyChange(t *testing.T) {
+	// Mirrors the real CLI shape: a root command carrying the persistent
+	// connection flags, with `app set` as a child that registers the app options.
+	run := func(t *testing.T, args ...string) *cobra.Command {
+		t.Helper()
+		root := &cobra.Command{Use: "argocd"}
+		root.PersistentFlags().Bool("grpc-web", false, "")
+		root.PersistentFlags().String("server", "", "")
+		set := &cobra.Command{Use: "set", Run: func(*cobra.Command, []string) {}}
+		AddAppFlags(set, &AppOptions{})
+		root.AddCommand(set)
+		root.SetArgs(append([]string{"set"}, args...))
+		require.NoError(t, root.Execute())
+		return set
+	}
+
+	t.Run("sync-policy flags only", func(t *testing.T) {
+		assert.True(t, IsSyncPolicyOnlyChange(run(t, "--sync-policy", "automated", "--auto-prune")))
+	})
+
+	t.Run("sync-policy flags plus inherited connection flags", func(t *testing.T) {
+		// --grpc-web/--server are persistent flags of the root command, not app
+		// options; they must not turn a sync-policy change into a full spec update.
+		assert.True(t, IsSyncPolicyOnlyChange(run(t, "--grpc-web", "--server", "example:443", "--sync-policy", "automated")))
+	})
+
+	t.Run("sync-policy flag mixed with another app option", func(t *testing.T) {
+		assert.False(t, IsSyncPolicyOnlyChange(run(t, "--sync-policy", "automated", "--path", "apps/foo")))
+	})
+
+	t.Run("no sync-policy flag", func(t *testing.T) {
+		assert.False(t, IsSyncPolicyOnlyChange(run(t, "--path", "apps/foo")))
+	})
+
+	t.Run("only inherited flags", func(t *testing.T) {
+		assert.False(t, IsSyncPolicyOnlyChange(run(t, "--grpc-web")))
+	})
+
+	t.Run("nil command", func(t *testing.T) {
+		assert.False(t, IsSyncPolicyOnlyChange(nil))
+	})
+}
